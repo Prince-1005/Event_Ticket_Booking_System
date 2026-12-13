@@ -4,7 +4,6 @@ import { ArrowRight } from "lucide-react";
 import { apiClient } from "../../api/client";
 import { ApiClientError, presentApiError } from "../../api/errors";
 import { useAuth } from "../../context/AuthContext";
-import { useToast } from "../../context/ToastContext";
 import type { BookingItem, EventItem } from "../../types/domain";
 import { formatINR, isEventStarted } from "../../utils/format";
 import { BookingTicket } from "./BookingTicket";
@@ -23,7 +22,6 @@ export interface BookingModalProps {
 
 export function BookingModal({ event, open, onClose, onBooked }: BookingModalProps) {
   const { token, user } = useAuth();
-  const { notify } = useToast();
   const [tickets, setTickets] = useState(1);
   const [paymentConfirmed, setPaymentConfirmed] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -69,7 +67,6 @@ export function BookingModal({ event, open, onClose, onBooked }: BookingModalPro
       );
       setConfirmedBooking(res.booking);
       onBooked(event.id, tickets, res.booking);
-      notify("TICKET LOCKED", `Reserved ${tickets} ticket(s) for ${event.name}.`, "success");
     } catch (err) {
       const friendly = presentApiError(err);
       const metrics =

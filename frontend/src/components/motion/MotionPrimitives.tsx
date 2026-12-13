@@ -81,9 +81,10 @@ export function CustomCursor() {
   useEffect(() => {
     if (prefersReduced || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
-    if (!mq.matches) return;
+    if (!mq.matches || window.innerWidth < 1024) return;
     setEnabled(true);
 
+    const onResize = () => setEnabled(mq.matches && window.innerWidth >= 1024);
     const onMove = (e: MouseEvent) => {
       setPos({ x: e.clientX, y: e.clientY });
       const target = e.target as HTMLElement | null;
@@ -99,7 +100,11 @@ export function CustomCursor() {
     };
 
     window.addEventListener("mousemove", onMove, { passive: true });
-    return () => window.removeEventListener("mousemove", onMove);
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("resize", onResize);
+    };
   }, [prefersReduced]);
 
   if (!enabled) return null;

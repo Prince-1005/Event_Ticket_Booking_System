@@ -12,7 +12,6 @@ import { BrutalistButton } from "../components/primitives/BrutalistButton";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../components/primitives/FeedbackStates";
 import { EventCategoryLabel, EventStatusStamp } from "../components/primitives/StatusStamp";
 import { useAuth } from "../context/AuthContext";
-import { useToast } from "../context/ToastContext";
 import type { BookingItem, EventItem } from "../types/domain";
 import {
   formatINR,
@@ -26,7 +25,6 @@ export function EventDetailPage() {
   const location = useLocation();
   const stateEvent = (location.state as { event?: EventItem } | null)?.event;
   const { token, user } = useAuth();
-  const { notify } = useToast();
 
   const [event, setEvent] = useState<EventItem | null>(stateEvent ?? null);
   const [related, setRelated] = useState<EventItem[]>([]);
@@ -77,7 +75,6 @@ export function EventDetailPage() {
         prev ? { ...prev, seatsAvailable: Math.max(0, prev.seatsAvailable - tickets) } : prev,
       );
       setConfirmedBooking(res.booking);
-      notify("TICKET LOCKED", `Booking #${res.booking.id} confirmed.`, "success");
     } catch (err) {
       const friendly = presentApiError(err);
       const metrics =

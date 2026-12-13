@@ -20,6 +20,9 @@ build/
 # Node / React / Tailwind / Vite
 node_modules/
 frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+frontend/e2e/*.db
 .vite/
 npm-debug.log*
 yarn-debug.log*

@@ -155,12 +155,14 @@ export function HomePage() {
             </div>
 
             {/* Layers 3, 4, 5, 6: Independent Offset Poster & Ticket Fragments */}
-            <div className="lg:col-span-5 relative min-h-[340px] sm:min-h-[420px] flex items-center justify-center">
+            <div className="lg:col-span-5 relative min-h-[360px] sm:min-h-[440px] pb-12 flex items-center justify-center">
               <ParallaxLayer amplitude={8} className="w-full max-w-sm">
                 <div className="border-[3px] border-[var(--border-ink)] bg-[var(--bg-surface)] p-5 shadow-[10px_10px_0_var(--border-ink)]">
                   <div className="flex justify-between font-mono-tech text-xs font-extrabold pb-3 border-b-2 border-[var(--border-ink)]">
-                    <span>EVENT 042</span>
-                    <span className="text-[var(--accent-signal)]">CONCERT</span>
+                    <span>{featured[0]?.eventCode ?? "EVENT 042"}</span>
+                    <span className="text-[var(--accent-signal)] uppercase">
+                      {featured[0]?.category ?? "CONCERT"}
+                    </span>
                   </div>
                   <div className="py-6 space-y-2">
                     <div className="font-display text-5xl uppercase leading-none">
@@ -180,15 +182,15 @@ export function HomePage() {
                 </div>
               </ParallaxLayer>
 
-              {/* Physical Ticket Tear Fragment */}
+              {/* Physical Ticket Tear Fragment positioned below card footer without occluding text */}
               <ParallaxLayer
                 amplitude={15}
-                className="hidden sm:block absolute -bottom-2 -left-4 border-[3px] border-[var(--border-ink)] bg-[var(--status-warning)] text-[var(--status-warning-ink)] px-4 py-3 shadow-[5px_5px_0_var(--border-ink)] rotate-[-3deg]"
+                className="hidden sm:block absolute bottom-0 -left-2 border-[3px] border-[var(--border-ink)] bg-[var(--status-warning)] text-[var(--status-warning-ink)] px-4 py-2.5 shadow-[5px_5px_0_var(--border-ink)] rotate-[-2deg]"
               >
                 <div className="font-mono-tech text-xs font-extrabold uppercase">
                   STUB #BK-00142 // ADMIT 02
                 </div>
-                <div className="font-display text-2xl leading-none mt-1">PASS VERIFIED</div>
+                <div className="font-display text-2xl leading-none mt-0.5">PASS VERIFIED</div>
               </ParallaxLayer>
             </div>
           </div>
