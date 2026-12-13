@@ -108,6 +108,7 @@ All error responses use a consistent JSON payload:
 | `400 Bad Request` | `INVALID_SEAT_COUNT` | `seats` on `add-seats` is not a whole number or `< 1` |
 | `401 Unauthorized` | `UNAUTHORIZED` | Missing, malformed, invalid, or expired JWT |
 | `401 Unauthorized` | `INVALID_CREDENTIALS` | Wrong email or password during login |
+| `402 Payment Required` | `PAYMENT_REQUIRED` | Payment declined/not confirmed (`paymentConfirmed: false`) or `paidAmount < ticketPrice * tickets` |
 | `403 Forbidden` | `FORBIDDEN` | Non-admin user calling an Admin-only endpoint |
 | `403 Forbidden` | `BOOKING_OWNERSHIP_REQUIRED` | User attempting to cancel a booking created by another user |
 | `404 Not Found` | `EVENT_NOT_FOUND` | Event `:id` does not exist |
@@ -160,6 +161,10 @@ All error responses use a consistent JSON payload:
    - `ticketPrice` must be strictly `> 0`; `seatsAvailable` must be a whole integer `>= 1` (rejecting booleans, floats, `0`, or negative numbers with `400 VALIDATION_ERROR`).
    - Either `dateTime` (single future ISO-8601 timestamp) or `dateTimes` (non-empty list of unique future ISO-8601 timestamps, e.g., consecutive or random dates) must be supplied—never both and never neither (`400 VALIDATION_ERROR`). All dates must be strictly in the future (`> now`).
    - Multi-date creation persists one event row per date atomically (deriving `<eventCode>-1`, `<eventCode>-2`, ... when `len(dateTimes) > 1` unless `eventCodes` are provided) and rolls back the entire batch on any validation or `409 DUPLICATE_EVENT_CODE` failure.
+10. **BR-10 — Booking Payment Verification**:
+    - `POST /api/events/:id/book` accepts `{ "tickets": N }` (standard contract) and optionally `paymentConfirmed` (boolean, defaults to `true`) and/or `paidAmount` (numeric).
+    - If `paymentConfirmed` is explicitly `false` or `paidAmount` is provided and `< event.ticketPrice * tickets` (including `0`), booking is rejected with `402 PAYMENT_REQUIRED` and `seatsAvailable` remains unchanged.
+    - If `paidAmount` is malformed/negative/non-finite/boolean, booking is rejected with `400 VALIDATION_ERROR` and `seatsAvailable` remains unchanged.
 
 ---
 
