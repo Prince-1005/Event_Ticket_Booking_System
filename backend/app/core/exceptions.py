@@ -105,6 +105,58 @@ class InvalidSeatCountError(AppError):
         )
 
 
+class InvalidTicketCountError(AppError):
+    """Raised when booking tickets count is not a whole number of at least 1."""
+
+    def __init__(
+        self, message: str = "Tickets must be a whole number of at least 1"
+    ) -> None:
+        super().__init__(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="INVALID_TICKET_COUNT",
+            message=message,
+        )
+
+
+class PaymentRequiredError(AppError):
+    """Raised when payment confirmation is declined or paid amount is insufficient."""
+
+    def __init__(
+        self, message: str = "Payment is required to confirm this booking"
+    ) -> None:
+        super().__init__(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            code="PAYMENT_REQUIRED",
+            message=message,
+        )
+
+
+class InsufficientSeatsError(AppError):
+    """Raised when requested tickets exceed available seats."""
+
+    def __init__(
+        self, message: str = "Not enough seats available for this event"
+    ) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="INSUFFICIENT_SEATS",
+            message=message,
+        )
+
+
+class PastEventNotBookableError(AppError):
+    """Raised when attempting to book tickets for an event that has already started."""
+
+    def __init__(
+        self, message: str = "Cannot book tickets for a past event"
+    ) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="PAST_EVENT_NOT_BOOKABLE",
+            message=message,
+        )
+
+
 def build_error_payload(code: str, message: str, details: Any = None) -> dict[str, Any]:
     """Build the standardized JSON error response envelope."""
     return {

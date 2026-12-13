@@ -7,9 +7,14 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import require_admin
+from app.core.dependencies import get_current_user, require_admin
 from app.core.exceptions import InvalidSeatCountError
 from app.models.user import User
+from app.schemas.booking import (
+    BookingEnvelopeResponse,
+    BookingResponse,
+    parse_booking_request,
+)
 from app.schemas.event import (
     AddSeatsRequest,
     EventCreateRequest,
@@ -18,6 +23,7 @@ from app.schemas.event import (
     MultiEventResponse,
     SingleEventResponse,
 )
+from app.services.booking_service import book_tickets
 from app.services.event_service import (
     add_seats_to_event,
     create_events,
@@ -96,3 +102,25 @@ def add_seats_endpoint(
 
     event = add_seats_to_event(db=db, event_id=event_id, seats=payload.seats)
     return SingleEventResponse(event=EventResponse.model_validate(event))
+
+
+@router.post(
+    "/{event_id}/book",
+    response_model=BookingEnvelopeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def book_event_tickets_endpoint(
+    event_id: str,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    raw_payload: Annotated[Any, Body()] = None,
+) -> BookingEnvelopeResponse:
+    """Book one or more tickets for an upcoming event (Authenticated users)."""
+    payload = parse_booking_request(raw_payload)
+    booking = book_tickets(
+        db=db,
+        user_id=current_user.id,
+        event_id=event_id,
+        payload=payload,
+    )
+    return BookingEnvelopeResponse(booking=BookingResponse.model_validate(booking))
