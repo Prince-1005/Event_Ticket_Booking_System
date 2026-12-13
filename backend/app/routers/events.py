@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Body, Depends, Response, status
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
@@ -84,9 +84,9 @@ def delete_event_endpoint(
 )
 def add_seats_endpoint(
     event_id: str,
-    raw_payload: dict[str, Any],
     _admin: Annotated[User, Depends(require_admin)],
     db: Annotated[Session, Depends(get_db)],
+    raw_payload: Annotated[Any, Body()] = None,
 ) -> SingleEventResponse:
     """Add seats to an existing event (Admin only)."""
     try:

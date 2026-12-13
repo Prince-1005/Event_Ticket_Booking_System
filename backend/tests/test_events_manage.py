@@ -1,4 +1,4 @@
-"""RED-phase TDD tests for Part 2 Task 2: Admin Event Update, Delete, and Add Seats."""
+"""TDD tests for Part 2 Task 2: Admin Event Update, Delete, and Add Seats."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -6,12 +6,15 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 import app.core.database as db_module
+from app.core.exceptions import DuplicateEventCodeError
 from app.core.security import create_access_token, hash_password
 from app.main import app
 from app.models.event import Event
 from app.models.user import User
+from app.services.event_service import _commit_with_unique_code_guard
 
 
 @pytest.fixture()
@@ -189,6 +192,22 @@ class TestAdminAddSeatsInvalid:
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "INVALID_SEAT_COUNT"
 
+    @pytest.mark.parametrize("bad_body", [[], None, {"seat": 10}])
+    def test_add_seats_rejects_non_object_or_typo_payload(
+        self, client: TestClient, admin_headers: dict[str, str], bad_body: object
+    ) -> None:
+        """Non-object JSON bodies or typo keys fail with 400 INVALID_SEAT_COUNT."""
+        event = _create_event(client, admin_headers, seats_available=40)
+
+        response = client.post(
+            f"/api/events/{event['id']}/add-seats",
+            json=bad_body,
+            headers=admin_headers,
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "INVALID_SEAT_COUNT"
+
     def test_add_seats_nonexistent_event_returns_404(
         self, client: TestClient, admin_headers: dict[str, str]
     ) -> None:
@@ -304,6 +323,27 @@ class TestAdminUpdateEventValid:
         assert updated["venue"] == "New Arena"
         assert float(updated["ticketPrice"]) == pytest.approx(750.00)
         assert updated["seatsAvailable"] == 100
+
+    def test_admin_can_update_sold_out_event_details(
+        self, client: TestClient, admin_headers: dict[str, str]
+    ) -> None:
+        """Updating a sold-out event (seatsAvailable=0) succeeds."""
+        event = _create_event(client, admin_headers, event_code="EVT-SOLDOUT-UPD")
+        with db_module.SessionLocal() as db:
+            db_event = db.scalar(select(Event).where(Event.id == event["id"]))
+            assert db_event is not None
+            db_event.seats_available = 0
+            db.commit()
+
+        response = client.put(
+            f"/api/events/{event['id']}",
+            json={"venue": "Updated Soldout Venue", "seatsAvailable": 0},
+            headers=admin_headers,
+        )
+
+        assert response.status_code == 200
+        assert response.json()["event"]["venue"] == "Updated Soldout Venue"
+        assert response.json()["event"]["seatsAvailable"] == 0
 
 
 class TestAdminUpdateEventInvalid:
@@ -476,3 +516,26 @@ class TestAdminEventManagementAuthorization:
             assert db_event is not None
             assert db_event.venue == "Protected Venue"
             assert db_event.seats_available == 50
+
+
+def test_commit_with_unique_code_guard_handles_integrity_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Race-condition IntegrityError on commit rolls back and raises DuplicateEventCodeError."""
+    with db_module.SessionLocal() as db:
+        rolled_back = False
+
+        def fake_commit() -> None:
+            raise IntegrityError("INSERT", {}, Exception("UNIQUE constraint failed"))
+
+        def fake_rollback() -> None:
+            nonlocal rolled_back
+            rolled_back = True
+
+        monkeypatch.setattr(db, "commit", fake_commit)
+        monkeypatch.setattr(db, "rollback", fake_rollback)
+
+        with pytest.raises(DuplicateEventCodeError):
+            _commit_with_unique_code_guard(db)
+
+        assert rolled_back is True

@@ -45,6 +45,15 @@ def _get_event_or_404(db: Session, event_id: str) -> Event:
     return event
 
 
+def _commit_with_unique_code_guard(db: Session) -> None:
+    """Commit transaction and map unique-code IntegrityError to DuplicateEventCodeError."""
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise DuplicateEventCodeError() from exc
+
+
 def create_events(db: Session, payload: EventCreateRequest) -> list[Event]:
     """Create and atomically persist one or more events for an admin user."""
     pairs = _build_code_date_pairs(payload)
@@ -69,11 +78,7 @@ def create_events(db: Session, payload: EventCreateRequest) -> list[Event]:
         for code, dt in pairs
     ]
     db.add_all(events)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise DuplicateEventCodeError() from exc
+    _commit_with_unique_code_guard(db)
 
     for event in events:
         db.refresh(event)
@@ -97,12 +102,7 @@ def update_event(db: Session, event_id: str, payload: EventUpdateRequest) -> Eve
         setattr(event, _UPDATE_FIELD_TO_COLUMN[schema_field], value)
     event.updated_at = utc_now()
 
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise DuplicateEventCodeError() from exc
-
+    _commit_with_unique_code_guard(db)
     db.refresh(event)
     return event
 
