@@ -22,16 +22,72 @@ from app.schemas.event import (
     EventUpdateRequest,
     MultiEventResponse,
     SingleEventResponse,
+    parse_event_search_params,
 )
 from app.services.booking_service import book_tickets
 from app.services.event_service import (
     add_seats_to_event,
     create_events,
     delete_event,
+    list_upcoming_events,
+    search_upcoming_events,
     update_event,
 )
 
 router = APIRouter(prefix="/api/events", tags=["events"])
+
+
+@router.get(
+    "",
+    response_model=MultiEventResponse,
+    status_code=status.HTTP_200_OK,
+)
+def list_events_endpoint(
+    _current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> MultiEventResponse:
+    """List all upcoming events ordered soonest first (Authenticated users)."""
+    events = list_upcoming_events(db=db)
+    return MultiEventResponse(
+        events=[EventResponse.model_validate(event) for event in events]
+    )
+
+
+@router.get(
+    "/search",
+    response_model=MultiEventResponse,
+    status_code=status.HTTP_200_OK,
+)
+def search_events_endpoint(
+    _current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    name: str | None = None,
+    venue: str | None = None,
+    category: str | None = None,
+    startDate: str | None = None,
+    endDate: str | None = None,
+    minPrice: str | None = None,
+    maxPrice: str | None = None,
+) -> MultiEventResponse:
+    """Search upcoming events by name, venue, category, date range, or price range."""
+    raw_params: dict[str, object] = {
+        k: v
+        for k, v in {
+            "name": name,
+            "venue": venue,
+            "category": category,
+            "startDate": startDate,
+            "endDate": endDate,
+            "minPrice": minPrice,
+            "maxPrice": maxPrice,
+        }.items()
+        if v is not None
+    }
+    params = parse_event_search_params(raw_params)
+    events = search_upcoming_events(db=db, params=params)
+    return MultiEventResponse(
+        events=[EventResponse.model_validate(event) for event in events]
+    )
 
 
 @router.post(

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import utc_now
 from app.core.exceptions import DuplicateEventCodeError, EventNotFoundError
 from app.models.event import Event
-from app.schemas.event import EventCreateRequest, EventUpdateRequest
+from app.schemas.event import EventCreateRequest, EventSearchParams, EventUpdateRequest
 
 _UPDATE_FIELD_TO_COLUMN: dict[str, str] = {
     "eventCode": "event_code",
@@ -130,3 +130,45 @@ def add_seats_to_event(db: Session, event_id: str, seats: int) -> Event:
 
     db.commit()
     return _get_event_or_404(db, event_id)
+
+
+def _escape_like_pattern(term: str) -> str:
+    """Escape SQL LIKE wildcards so % and _ are matched literally."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def list_upcoming_events(db: Session) -> list[Event]:
+    """Return all upcoming events sorted ascending by start date and time."""
+    stmt = (
+        select(Event)
+        .where(Event.date_time > utc_now())
+        .order_by(Event.date_time.asc(), Event.id.asc())
+    )
+    return list(db.scalars(stmt).all())
+
+
+def search_upcoming_events(db: Session, params: EventSearchParams) -> list[Event]:
+    """Filter upcoming events by name, venue, category, date range, and price range."""
+    stmt = select(Event).where(Event.date_time > utc_now())
+
+    if params.name is not None:
+        stmt = stmt.where(
+            Event.name.ilike(f"%{_escape_like_pattern(params.name)}%", escape="\\")
+        )
+    if params.venue is not None:
+        stmt = stmt.where(
+            Event.venue.ilike(f"%{_escape_like_pattern(params.venue)}%", escape="\\")
+        )
+    if params.category is not None:
+        stmt = stmt.where(Event.category == params.category)
+    if params.start_dt is not None:
+        stmt = stmt.where(Event.date_time >= params.start_dt)
+    if params.end_dt is not None:
+        stmt = stmt.where(Event.date_time <= params.end_dt)
+    if params.minPrice is not None:
+        stmt = stmt.where(Event.ticket_price >= params.minPrice)
+    if params.maxPrice is not None:
+        stmt = stmt.where(Event.ticket_price <= params.maxPrice)
+
+    stmt = stmt.order_by(Event.date_time.asc(), Event.id.asc())
+    return list(db.scalars(stmt).all())

@@ -1,6 +1,6 @@
 """Pydantic request and response schemas for event management endpoints."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -11,9 +11,11 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainSerializer,
+    ValidationError,
     model_validator,
 )
 
+from app.core.exceptions import AppError, strip_pydantic_prefix
 from app.core.validators import ensure_utc, parse_decimal_amount, parse_strict_int
 
 
@@ -127,6 +129,89 @@ class AddSeatsRequest(BaseModel):
     """Payload for adding seats to an existing event."""
 
     seats: PositiveSeats
+
+
+def _parse_non_negative_price(value: object) -> Decimal:
+    """Ensure search price bounds are finite non-negative numbers."""
+    return parse_decimal_amount(value, allow_zero=True, label="Price filter")
+
+
+def _parse_search_boundary(raw: str, *, end_of_day: bool) -> datetime:
+    """Parse YYYY-MM-DD or ISO-8601 timestamp into an inclusive UTC boundary."""
+    trimmed = raw.strip()
+    if len(trimmed) == 10:
+        parsed_date = date.fromisoformat(trimmed)
+        if end_of_day:
+            return datetime(
+                parsed_date.year, parsed_date.month, parsed_date.day, 23, 59, 59, 999999, tzinfo=UTC
+            )
+        return datetime(
+            parsed_date.year, parsed_date.month, parsed_date.day, 0, 0, 0, 0, tzinfo=UTC
+        )
+    return ensure_utc(datetime.fromisoformat(trimmed))
+
+
+NonNegativePrice = Annotated[Decimal, BeforeValidator(_parse_non_negative_price)]
+
+
+class EventSearchParams(BaseModel):
+    """Validated query parameters for searching upcoming events."""
+
+    name: str | None = None
+    venue: str | None = None
+    category: str | None = None
+    startDate: str | None = None
+    endDate: str | None = None
+    minPrice: NonNegativePrice | None = None
+    maxPrice: NonNegativePrice | None = None
+
+    start_dt: datetime | None = Field(default=None, exclude=True)
+    end_dt: datetime | None = Field(default=None, exclude=True)
+
+    @model_validator(mode="after")
+    def validate_ranges(self) -> "EventSearchParams":
+        """Normalize text filters, parse date bounds, and validate price/date ranges."""
+        if self.name is not None:
+            self.name = self.name.strip() or None
+        if self.venue is not None:
+            self.venue = self.venue.strip() or None
+        if self.category is not None:
+            self.category = self.category.strip().lower() or None
+
+        if self.startDate is not None and self.startDate.strip():
+            try:
+                self.start_dt = _parse_search_boundary(self.startDate, end_of_day=False)
+            except ValueError as exc:
+                raise ValueError("Invalid startDate format") from exc
+        if self.endDate is not None and self.endDate.strip():
+            try:
+                self.end_dt = _parse_search_boundary(self.endDate, end_of_day=True)
+            except ValueError as exc:
+                raise ValueError("Invalid endDate format") from exc
+
+        if self.start_dt is not None and self.end_dt is not None and self.start_dt > self.end_dt:
+            raise ValueError("startDate cannot be after endDate")
+        if (
+            self.minPrice is not None
+            and self.maxPrice is not None
+            and self.minPrice > self.maxPrice
+        ):
+            raise ValueError("minPrice cannot exceed maxPrice")
+
+        return self
+
+
+def parse_event_search_params(raw_params: dict[str, object]) -> EventSearchParams:
+    """Parse and validate search query parameters, raising 400 VALIDATION_ERROR on failure."""
+    try:
+        return EventSearchParams.model_validate(raw_params)
+    except ValidationError as exc:
+        first_msg = exc.errors()[0].get("msg", "Invalid search query parameters")
+        raise AppError(
+            status_code=400,
+            code="VALIDATION_ERROR",
+            message=strip_pydantic_prefix(str(first_msg)),
+        ) from exc
 
 
 class EventResponse(BaseModel):
