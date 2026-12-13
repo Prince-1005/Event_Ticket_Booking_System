@@ -24,6 +24,9 @@ def _build_engine_kwargs(url: str) -> dict[str, Any]:
     kwargs: dict[str, Any] = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
+    else:
+        # Recycle pooled connections before Neon serverless idle/SSL resets
+        kwargs["pool_recycle"] = 300
     return kwargs
 
 
