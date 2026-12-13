@@ -36,9 +36,9 @@
 | `name` | `String` | Required, non-empty |
 | `venue` | `String` | Required, non-empty |
 | `category` | `String` | Required (e.g., `concert`, `conference`, `sports`, `theatre`) |
-| `dateTime` | `DateTime (UTC)` | Required, ISO-8601 timestamp |
-| `ticketPrice` | `Decimal(10, 2)` | Required, `>= 0` (exact decimal or integer minor units) |
-| `seatsAvailable` | `Int` | Required, whole number `>= 0` |
+| `dateTime` | `DateTime (UTC)` | Required, ISO-8601 timestamp (must be in the future on creation) |
+| `ticketPrice` | `Decimal(10, 2)` | Required, strictly `> 0` (exact decimal or integer minor units) |
+| `seatsAvailable` | `Int` | Required, whole number `>= 1` on creation (`>= 0` after bookings) |
 | `createdAt` | `DateTime (UTC)` | Auto-generated |
 | `updatedAt` | `DateTime (UTC)` | Auto-updated |
 
@@ -69,7 +69,7 @@ All protected endpoints require `Authorization: Bearer <jwt>`. Missing/invalid t
 ### 3.2 Events (Protected)
 | Method & Path | Access | Input | Success | Notes |
 | --- | --- | --- | --- | --- |
-| `POST /api/events` | **Admin** | `{ eventCode, name, venue, category, dateTime, ticketPrice, seatsAvailable }` | `201 Created` | Enforces unique `eventCode` |
+| `POST /api/events` | **Admin** | `{ eventCode, name, venue, category, dateTime \| dateTimes, ticketPrice, seatsAvailable }` | `201 Created` | Enforces unique `eventCode`, future date(s), `ticketPrice > 0`, `seatsAvailable >= 1`; returns `{ event }` (single) or `{ events }` (multi-date) |
 | `GET /api/events` | Auth | — | `200 OK` | Returns all **upcoming** events (`dateTime > now`), sorted ascending by `dateTime` |
 | `GET /api/events/search` | Auth | Query: `name`, `venue`, `category`, `startDate`, `endDate`, `minPrice`, `maxPrice` | `200 OK` | Filters upcoming/matching events; `name`/`venue` case-insensitive partial match; `category` case-insensitive exact match; inclusive date & price bounds |
 | `PUT /api/events/:id` | **Admin** | Partial or full event fields | `200 OK` | Enforces unique `eventCode` against other events |
@@ -154,6 +154,12 @@ All error responses use a consistent JSON payload:
    - `password` must be at least 8 characters and include at least 1 uppercase letter, 1 lowercase letter, 1 digit, and 1 special character (`400 VALIDATION_ERROR` otherwise).
    - Public registration (`POST /api/auth/register`) always assigns `role = 'user'` (case-insensitive `"User"` is accepted as `"user"`, and client-supplied `"Admin"`/`"admin"` never grants admin privileges).
    - Responses must never include `password` or `passwordHash`.
+9. **BR-9 — Admin Event Creation Validation & Multi-Date Support**:
+   - Only authenticated `admin` users may create events (`401` if unauthenticated, `403` for non-admin).
+   - `eventCode`, `name`, `venue`, and `category` must be non-empty after trimming.
+   - `ticketPrice` must be strictly `> 0`; `seatsAvailable` must be a whole integer `>= 1` (rejecting booleans, floats, `0`, or negative numbers with `400 VALIDATION_ERROR`).
+   - Either `dateTime` (single future ISO-8601 timestamp) or `dateTimes` (non-empty list of unique future ISO-8601 timestamps, e.g., consecutive or random dates) must be supplied—never both and never neither (`400 VALIDATION_ERROR`). All dates must be strictly in the future (`> now`).
+   - Multi-date creation persists one event row per date atomically (deriving `<eventCode>-1`, `<eventCode>-2`, ... when `len(dateTimes) > 1` unless `eventCodes` are provided) and rolls back the entire batch on any validation or `409 DUPLICATE_EVENT_CODE` failure.
 
 ---
 
