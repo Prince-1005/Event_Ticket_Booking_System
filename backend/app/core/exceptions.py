@@ -70,6 +70,17 @@ class ForbiddenError(AppError):
         )
 
 
+class DuplicateEventCodeError(AppError):
+    """Raised when creating or updating an event with an existing eventCode."""
+
+    def __init__(self, message: str = "An event with this eventCode already exists") -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="DUPLICATE_EVENT_CODE",
+            message=message,
+        )
+
+
 def build_error_payload(code: str, message: str, details: Any = None) -> dict[str, Any]:
     """Build the standardized JSON error response envelope."""
     return {

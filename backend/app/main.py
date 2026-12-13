@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.database import init_db
 from app.core.exceptions import register_exception_handlers
 from app.routers.auth import router as auth_router
+from app.routers.events import router as events_router
 
 
 @asynccontextmanager
@@ -24,6 +25,7 @@ def create_app() -> FastAPI:
     application = FastAPI(title=settings.app_name, lifespan=lifespan)
     register_exception_handlers(application)
     application.include_router(auth_router)
+    application.include_router(events_router)
     return application
 
 
