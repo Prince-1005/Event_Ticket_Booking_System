@@ -14,7 +14,9 @@ from app.main import app as fastapi_app
 
 
 @pytest.fixture(autouse=True)
-def isolated_test_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+def isolated_test_db(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[None, None, None]:
     """Use a fresh file-backed SQLite database for every test (no in-memory DB)."""
     db_file = tmp_path / "test_event_booking.db"
     test_engine = create_engine(

@@ -1,8 +1,9 @@
 """Database engine, session management, and declarative base."""
 
 from collections.abc import Generator
+from typing import Any
 
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
@@ -12,11 +13,17 @@ class Base(DeclarativeBase):
     """Base class for all SQLAlchemy ORM models."""
 
 
-def _create_engine():
-    settings = get_settings()
-    url = settings.sqlalchemy_database_url
-    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    return create_engine(url, connect_args=connect_args, pool_pre_ping=True)
+def _build_engine_kwargs(url: str) -> dict[str, Any]:
+    """Return dialect-appropriate SQLAlchemy engine keyword arguments."""
+    kwargs: dict[str, Any] = {"pool_pre_ping": True}
+    if url.startswith("sqlite"):
+        kwargs["connect_args"] = {"check_same_thread": False}
+    return kwargs
+
+
+def _create_engine() -> Engine:
+    url = get_settings().sqlalchemy_database_url
+    return create_engine(url, **_build_engine_kwargs(url))
 
 
 engine = _create_engine()
@@ -25,7 +32,7 @@ SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False, expi
 
 def init_db() -> None:
     """Create database tables if they do not yet exist."""
-    import app.models.user  # noqa: F401
+    import app.models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
 

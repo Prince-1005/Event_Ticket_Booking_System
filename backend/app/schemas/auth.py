@@ -1,8 +1,34 @@
 """Pydantic request and response schemas for authentication endpoints."""
 
+from collections.abc import Callable
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+_PASSWORD_RULES: tuple[tuple[Callable[[str], bool], str], ...] = (
+    (lambda pw: len(pw) >= 8, "Password must be at least 8 characters long"),
+    (
+        lambda pw: any(ch.isupper() for ch in pw),
+        "Password must include at least one uppercase letter",
+    ),
+    (
+        lambda pw: any(ch.islower() for ch in pw),
+        "Password must include at least one lowercase letter",
+    ),
+    (lambda pw: any(ch.isdigit() for ch in pw), "Password must include at least one digit"),
+    (
+        lambda pw: any(not ch.isalnum() and not ch.isspace() for ch in pw),
+        "Password must include at least one special character",
+    ),
+)
+
+
+def validate_password_policy(password: str) -> str:
+    """Enforce BR-8 password complexity requirements."""
+    for predicate, message in _PASSWORD_RULES:
+        if not predicate(password):
+            raise ValueError(message)
+    return password
 
 
 class RegisterRequest(BaseModel):
@@ -33,18 +59,8 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, value: str) -> str:
-        """Enforce BR-8 password policy: >=8 chars, upper, lower, digit, special char."""
-        if len(value) < 8:
-            raise ValueError("Password must be at least 8 characters long")
-        if not any(ch.isupper() for ch in value):
-            raise ValueError("Password must include at least one uppercase letter")
-        if not any(ch.islower() for ch in value):
-            raise ValueError("Password must include at least one lowercase letter")
-        if not any(ch.isdigit() for ch in value):
-            raise ValueError("Password must include at least one digit")
-        if not any(not ch.isalnum() and not ch.isspace() for ch in value):
-            raise ValueError("Password must include at least one special character")
-        return value
+        """Validate password against BR-8 strength rules."""
+        return validate_password_policy(value)
 
 
 class UserResponse(BaseModel):

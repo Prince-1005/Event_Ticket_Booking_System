@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 
 class AppError(Exception):
@@ -25,6 +26,17 @@ class AppError(Exception):
         self.details = details if details is not None else {}
 
 
+class DuplicateEmailError(AppError):
+    """Raised when registering with an email that is already in use."""
+
+    def __init__(self, message: str = "A user with this email is already registered") -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="DUPLICATE_EMAIL",
+            message=message,
+        )
+
+
 def build_error_payload(code: str, message: str, details: Any = None) -> dict[str, Any]:
     """Build the standardized JSON error response envelope."""
     return {
@@ -34,6 +46,12 @@ def build_error_payload(code: str, message: str, details: Any = None) -> dict[st
             "details": details if details is not None else {},
         }
     }
+
+
+def _strip_pydantic_prefix(msg: str) -> str:
+    """Remove Pydantic's 'Value error, ' prefix for cleaner API error messages."""
+    prefix = "Value error, "
+    return msg[len(prefix) :] if msg.startswith(prefix) else msg
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -51,11 +69,15 @@ def register_exception_handlers(app: FastAPI) -> None:
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         errors = exc.errors()
-        first_msg = errors[0].get("msg", "Invalid request payload") if errors else "Invalid request payload"
+        first_msg = (
+            _strip_pydantic_prefix(str(errors[0].get("msg", "Invalid request payload")))
+            if errors
+            else "Invalid request payload"
+        )
         clean_errors = [
             {
                 "loc": list(err.get("loc", ())),
-                "msg": err.get("msg", "Invalid value"),
+                "msg": _strip_pydantic_prefix(str(err.get("msg", "Invalid value"))),
                 "type": err.get("type", "value_error"),
             }
             for err in errors
@@ -66,5 +88,25 @@ def register_exception_handlers(app: FastAPI) -> None:
                 code="VALIDATION_ERROR",
                 message=first_msg,
                 details={"errors": clean_errors},
+            ),
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_exception(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=build_error_payload(
+                code=f"HTTP_{exc.status_code}",
+                message=str(exc.detail),
+            ),
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content=build_error_payload(
+                code="INTERNAL_ERROR",
+                message="An unexpected internal server error occurred",
             ),
         )

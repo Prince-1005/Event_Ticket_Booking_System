@@ -1,13 +1,19 @@
-"""RED-phase TDD tests for Task 1: User Registration (POST /api/auth/register)."""
+"""TDD tests for Task 1: User Registration (POST /api/auth/register)."""
+
+from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+import app.core.database as db_module
+from app.core.security import verify_password
 from app.main import app
+from app.models.user import User
 
 
 @pytest.fixture()
-def client() -> TestClient:
+def client() -> Iterator[TestClient]:
     """Provide a FastAPI test client with isolated test state."""
     with TestClient(app) as test_client:
         yield test_client
@@ -161,6 +167,7 @@ class TestUserRegistrationInvalidPasswords:
         body = response.json()
         assert body["error"]["code"] == "VALIDATION_ERROR"
         assert body["error"]["message"]
+        assert not body["error"]["message"].startswith("Value error, ")
 
 
 class TestUserRegistrationInvalidFieldsAndDuplicates:
@@ -190,7 +197,7 @@ class TestUserRegistrationInvalidFieldsAndDuplicates:
     def test_register_rejects_duplicate_email_case_insensitive(
         self, client: TestClient
     ) -> None:
-        """Registering an already-taken email (even with different case) returns 409 DUPLICATE_EMAIL."""
+        """Registering a duplicate email (any case) returns 409 DUPLICATE_EMAIL."""
         first = {
             "name": "prashant",
             "email": "prashant@anthropic.com",
@@ -210,3 +217,22 @@ class TestUserRegistrationInvalidFieldsAndDuplicates:
         assert res1.status_code == 201
         assert res2.status_code == 409
         assert res2.json()["error"]["code"] == "DUPLICATE_EMAIL"
+
+    def test_register_persists_hashed_password_in_database(self, client: TestClient) -> None:
+        """Persisted user stores an Argon2 password hash rather than plaintext."""
+        plain_password = "FSAfweiub$242398y"
+        payload = {
+            "name": "prashant",
+            "email": "prashant@anthropic.com",
+            "password": plain_password,
+            "role": "User",
+        }
+
+        response = client.post("/api/auth/register", json=payload)
+
+        assert response.status_code == 201
+        with db_module.SessionLocal() as db:
+            db_user = db.scalar(select(User).where(User.email == "prashant@anthropic.com"))
+            assert db_user is not None
+            assert db_user.password_hash != plain_password
+            assert verify_password(plain_password, db_user.password_hash) is True
