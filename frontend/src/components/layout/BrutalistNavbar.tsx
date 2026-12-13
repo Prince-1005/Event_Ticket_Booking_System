@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, NavLink, Navigate, useLocation } from "react-router-dom";
+import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Menu, Moon, Shield, Sun, Terminal, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { BrutalistButton, BrutalistIconButton } from "../primitives/BrutalistButton";
@@ -26,9 +26,23 @@ export function ProtectedRoute({
 }
 
 export function BrutalistNavbar() {
-  const { user, isAuthenticated, isAdmin, logout, theme, toggleTheme, demoMode, setDemoMode } =
+  const { user, token, isAuthenticated, isAdmin, logout, theme, toggleTheme, demoMode, setDemoMode } =
     useAuth();
+  const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  function handleToggleDemoMode() {
+    const next = !demoMode;
+    setDemoMode(next);
+    setDrawerOpen(false);
+    if (!next) {
+      // Navigate to home BEFORE clearing auth so ProtectedRoute cannot intercept with /login
+      navigate("/", { replace: true });
+      if (token?.startsWith("demo-jwt-")) {
+        queueMicrotask(() => logout());
+      }
+    }
+  }
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `inline-flex items-center min-h-[40px] px-3 border-2 font-mono-tech text-xs font-extrabold uppercase tracking-wider transition-transform duration-150 ${
@@ -84,7 +98,7 @@ export function BrutalistNavbar() {
           <div className="hidden md:flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setDemoMode(!demoMode)}
+              onClick={handleToggleDemoMode}
               title="Toggle between FastAPI Live Backend and local Demo Sandbox"
               aria-pressed={demoMode}
               className={`min-h-[38px] px-2.5 border-2 border-[var(--border-ink)] font-mono-tech text-xs font-bold uppercase cursor-pointer inline-flex items-center gap-1.5 ${
@@ -183,7 +197,7 @@ export function BrutalistNavbar() {
             <div className="border-t-2 border-[var(--border-ink)] pt-3 flex flex-col gap-2">
               <button
                 type="button"
-                onClick={() => setDemoMode(!demoMode)}
+                onClick={handleToggleDemoMode}
                 className="brutal-btn bg-[var(--status-warning)] text-[var(--status-warning-ink)] w-full text-xs"
               >
                 MODE: {demoMode ? "DEMO SANDBOX (SWITCH TO LIVE)" : "LIVE API (SWITCH TO DEMO)"}

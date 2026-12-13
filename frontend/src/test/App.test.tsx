@@ -172,4 +172,25 @@ describe("Brutalist Event Ticket Booking System SPA", () => {
       expect(screen.queryByText(/the iron monologue/i)).not.toBeInTheDocument();
     });
   });
+
+  it("redirects to home page and clears demo token when turning off Demo mode", async () => {
+    const user = userEvent.setup();
+    renderAt(["/login"]);
+
+    await user.click(screen.getByRole("button", { name: /autofill user/i }));
+    await user.click(screen.getByRole("button", { name: /enter platform/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /event index/i })).toBeInTheDocument();
+    });
+
+    // Turn off Demo mode via header toggle
+    await user.click(screen.getByRole("button", { name: /^demo$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /events that move you/i })).toBeInTheDocument();
+    });
+    expect(localStorage.getItem("ticket00_jwt")).toBeNull();
+    expect(localStorage.getItem("ticket00_demo_mode")).toBe("false");
+  });
 });
