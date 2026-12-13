@@ -1,4 +1,4 @@
-"""RED-phase TDD tests for Part 3 Task 1: User Ticket Booking (POST /api/events/:id/book)."""
+"""TDD tests for Part 3 Task 1: User Ticket Booking (POST /api/events/:id/book)."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -197,6 +197,27 @@ class TestUserBookingValid:
         assert float(booking["totalPrice"]) == pytest.approx(1800.00)
         assert booking["status"] == "confirmed"
 
+    def test_booking_computes_exact_decimal_total_price(
+        self,
+        client: TestClient,
+        admin_headers: dict[str, str],
+        user_context: tuple[str, dict[str, str]],
+    ) -> None:
+        """Fractional unit price * quantity preserves exact cent precision."""
+        _, user_headers = user_context
+        event = _create_event(
+            client, admin_headers, ticket_price=199.99, seats_available=10
+        )
+
+        response = client.post(
+            f"/api/events/{event['id']}/book",
+            json={"tickets": 3},
+            headers=user_headers,
+        )
+
+        assert response.status_code == 201
+        assert float(response.json()["booking"]["totalPrice"]) == pytest.approx(599.97)
+
     def test_booking_snapshots_ticket_price_when_event_price_changes_later(
         self,
         client: TestClient,
@@ -372,8 +393,12 @@ class TestUserBookingPayment:
         [
             {"tickets": 2, "paidAmount": -50},
             {"tickets": 2, "paidAmount": "free"},
+            {"tickets": 2, "paidAmount": "NaN"},
+            {"tickets": 2, "paidAmount": "Infinity"},
             {"tickets": 2, "paidAmount": True},
             {"tickets": 2, "paymentConfirmed": "yes"},
+            {"tickets": 2, "paymentConfirmed": 1},
+            {"tickets": 2, "paymentConfirmed": 0},
         ],
     )
     def test_malformed_payment_fields_return_400_and_preserve_seats(

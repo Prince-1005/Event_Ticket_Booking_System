@@ -1,6 +1,5 @@
 """Business logic for ticket booking and seat reservation."""
 
-from datetime import UTC
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 
@@ -14,16 +13,10 @@ from app.core.exceptions import (
     PastEventNotBookableError,
     PaymentRequiredError,
 )
+from app.core.validators import ensure_utc
 from app.models.booking import Booking
 from app.models.event import Event
 from app.schemas.booking import BookingCreateRequest
-
-
-def _ensure_utc(dt: Any) -> Any:
-    """Attach UTC tzinfo when dialect (e.g., SQLite) returns naive datetime."""
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt.astimezone(UTC)
 
 
 def book_tickets(
@@ -38,7 +31,7 @@ def book_tickets(
     if event is None:
         raise EventNotFoundError()
 
-    if _ensure_utc(event.date_time) <= utc_now():
+    if ensure_utc(event.date_time) <= utc_now():
         raise PastEventNotBookableError()
 
     total_price = (Decimal(str(event.ticket_price)) * payload.tickets).quantize(

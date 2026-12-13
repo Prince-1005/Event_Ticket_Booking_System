@@ -1,12 +1,13 @@
 """Pydantic request and response schemas for ticket booking endpoints."""
 
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
-from app.core.exceptions import AppError, InvalidTicketCountError
+from app.core.exceptions import AppError, InvalidTicketCountError, strip_pydantic_prefix
+from app.core.validators import parse_decimal_amount
 from app.schemas.event import JsonDecimal, PositiveSeats
 
 
@@ -19,15 +20,7 @@ def _parse_strict_bool(value: object) -> bool:
 
 def _parse_non_negative_amount(value: object) -> Decimal:
     """Validate paidAmount as a finite non-boolean number >= 0."""
-    if isinstance(value, bool) or value is None:
-        raise ValueError("paidAmount must be a non-negative number")
-    try:
-        dec = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError("paidAmount must be a valid number") from exc
-    if not dec.is_finite() or dec < 0:
-        raise ValueError("paidAmount must be at least 0")
-    return dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return parse_decimal_amount(value, allow_zero=True, label="paidAmount")
 
 
 StrictBoolean = Annotated[bool, BeforeValidator(_parse_strict_bool)]
@@ -65,7 +58,7 @@ def parse_booking_request(raw_payload: object) -> BookingCreateRequest:
         raise AppError(
             status_code=400,
             code="VALIDATION_ERROR",
-            message=str(first_msg).removeprefix("Value error, "),
+            message=strip_pydantic_prefix(str(first_msg)),
         ) from exc
 
 

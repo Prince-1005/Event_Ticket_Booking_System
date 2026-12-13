@@ -168,7 +168,7 @@ def build_error_payload(code: str, message: str, details: Any = None) -> dict[st
     }
 
 
-def _strip_pydantic_prefix(msg: str) -> str:
+def strip_pydantic_prefix(msg: str) -> str:
     """Remove Pydantic's 'Value error, ' prefix for cleaner API error messages."""
     prefix = "Value error, "
     return msg[len(prefix) :] if msg.startswith(prefix) else msg
@@ -190,14 +190,14 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         errors = exc.errors()
         first_msg = (
-            _strip_pydantic_prefix(str(errors[0].get("msg", "Invalid request payload")))
+            strip_pydantic_prefix(str(errors[0].get("msg", "Invalid request payload")))
             if errors
             else "Invalid request payload"
         )
         clean_errors = [
             {
                 "loc": list(err.get("loc", ())),
-                "msg": _strip_pydantic_prefix(str(err.get("msg", "Invalid value"))),
+                "msg": strip_pydantic_prefix(str(err.get("msg", "Invalid value"))),
                 "type": err.get("type", "value_error"),
             }
             for err in errors

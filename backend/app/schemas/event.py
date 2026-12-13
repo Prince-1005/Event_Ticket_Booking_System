@@ -1,7 +1,7 @@
 """Pydantic request and response schemas for event management endpoints."""
 
 from datetime import UTC, datetime
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import (
@@ -14,44 +14,22 @@ from pydantic import (
     model_validator,
 )
 
-
-def _reject_bool_and_parse_price(value: object) -> Decimal:
-    """Ensure ticketPrice is a finite non-boolean number strictly greater than 0."""
-    if isinstance(value, bool) or value is None:
-        raise ValueError("Ticket price must be a positive number greater than 0")
-    try:
-        dec = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise ValueError("Ticket price must be a valid number") from exc
-    if not dec.is_finite() or dec <= 0:
-        raise ValueError("Ticket price must be strictly greater than 0")
-    return dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+from app.core.validators import ensure_utc, parse_decimal_amount, parse_strict_int
 
 
-def _parse_strict_int(value: object, *, minimum: int, label: str) -> int:
-    """Validate that value is a non-boolean integer meeting the minimum bound."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{label} must be a whole integer of at least {minimum}")
-    if value < minimum:
-        raise ValueError(f"{label} must be at least {minimum}")
-    return value
+def _parse_positive_price(value: object) -> Decimal:
+    """Ensure ticketPrice is strictly greater than 0."""
+    return parse_decimal_amount(value, allow_zero=False, label="Ticket price")
 
 
-def _reject_bool_and_parse_seats(value: object) -> int:
+def _parse_positive_seats(value: object) -> int:
     """Ensure seatsAvailable on creation / add-seats is a strict whole integer >= 1."""
-    return _parse_strict_int(value, minimum=1, label="Seats")
+    return parse_strict_int(value, minimum=1, label="Seats")
 
 
-def _reject_bool_and_parse_non_negative_seats(value: object) -> int:
+def _parse_non_negative_seats(value: object) -> int:
     """Ensure seatsAvailable on update is a strict whole integer >= 0."""
-    return _parse_strict_int(value, minimum=0, label="Seats available")
-
-
-def _normalize_utc(dt: datetime) -> datetime:
-    """Normalize naive or offset-aware datetime to timezone-aware UTC."""
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt.astimezone(UTC)
+    return parse_strict_int(value, minimum=0, label="Seats available")
 
 
 def _strip_non_empty(value: str) -> str:
@@ -65,7 +43,7 @@ def _strip_non_empty(value: str) -> str:
 def _validate_future_dates(dates: list[datetime]) -> list[datetime]:
     """Normalize dates to UTC and verify all are strictly future and unique."""
     now = datetime.now(UTC)
-    normalized = [_normalize_utc(dt) for dt in dates]
+    normalized = [ensure_utc(dt) for dt in dates]
     if any(dt <= now for dt in normalized):
         raise ValueError("All event dates and times must be in the future")
     if len(set(normalized)) != len(normalized):
@@ -78,11 +56,11 @@ NormalizedEventCode = Annotated[str, AfterValidator(lambda v: _strip_non_empty(v
 NormalizedCategory = Annotated[str, AfterValidator(lambda v: _strip_non_empty(v).lower())]
 PositivePrice = Annotated[
     Decimal,
-    BeforeValidator(_reject_bool_and_parse_price),
+    BeforeValidator(_parse_positive_price),
     PlainSerializer(float, return_type=float, when_used="json"),
 ]
-PositiveSeats = Annotated[int, BeforeValidator(_reject_bool_and_parse_seats)]
-NonNegativeSeats = Annotated[int, BeforeValidator(_reject_bool_and_parse_non_negative_seats)]
+PositiveSeats = Annotated[int, BeforeValidator(_parse_positive_seats)]
+NonNegativeSeats = Annotated[int, BeforeValidator(_parse_non_negative_seats)]
 JsonDecimal = Annotated[
     Decimal,
     PlainSerializer(float, return_type=float, when_used="json"),
