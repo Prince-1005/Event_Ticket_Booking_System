@@ -1,4 +1,4 @@
-"""RED-phase TDD tests for Task 2: User Login & JWT Authentication."""
+"""TDD tests for Task 2: User Login & JWT Authentication."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -222,6 +222,7 @@ class TestUserLoginValidation:
         [
             {"email": "", "password": "FSAfweiub$242398y"},
             {"email": "not-an-email", "password": "FSAfweiub$242398y"},
+            {"email": 12345, "password": "FSAfweiub$242398y"},
             {"password": "FSAfweiub$242398y"},
             {"email": "prashant@anthropic.com", "password": ""},
             {"email": "prashant@anthropic.com", "password": "   "},

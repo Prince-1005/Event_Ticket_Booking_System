@@ -2,8 +2,9 @@
 
 from collections.abc import Callable
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator
 
 _PASSWORD_RULES: tuple[tuple[Callable[[str], bool], str], ...] = (
     (lambda pw: len(pw) >= 8, "Password must be at least 8 characters long"),
@@ -38,11 +39,14 @@ def _normalize_email_value(value: object) -> object:
     return value
 
 
+NormalizedEmail = Annotated[EmailStr, BeforeValidator(_normalize_email_value)]
+
+
 class RegisterRequest(BaseModel):
     """Payload for registering a new user account."""
 
     name: str
-    email: EmailStr
+    email: NormalizedEmail
     password: str
     role: str | None = None
 
@@ -55,12 +59,6 @@ class RegisterRequest(BaseModel):
             raise ValueError("Name must not be empty")
         return trimmed
 
-    @field_validator("email", mode="before")
-    @classmethod
-    def normalize_email(cls, value: object) -> object:
-        """Normalize email before format validation."""
-        return _normalize_email_value(value)
-
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, value: str) -> str:
@@ -71,14 +69,8 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     """Payload for authenticating an existing user."""
 
-    email: EmailStr
+    email: NormalizedEmail
     password: str
-
-    @field_validator("email", mode="before")
-    @classmethod
-    def normalize_email(cls, value: object) -> object:
-        """Normalize email before format validation."""
-        return _normalize_email_value(value)
 
     @field_validator("password")
     @classmethod

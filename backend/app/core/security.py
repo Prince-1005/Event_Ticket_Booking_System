@@ -58,6 +58,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
     except jwt.InvalidTokenError as exc:
         raise UnauthorizedError("Invalid or expired authentication token") from exc
 
-    if not claims.get("sub"):
+    subject = claims.get("sub")
+    if not isinstance(subject, str) or not subject.strip():
         raise UnauthorizedError("Authentication token is missing subject")
     return dict(claims)
