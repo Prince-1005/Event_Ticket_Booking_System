@@ -1,4 +1,4 @@
-"""RED-phase TDD tests for Part 3 Task 3: Upcoming Events Listing & Search."""
+"""TDD tests for Part 3 Task 3: Upcoming Events Listing & Search."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -12,6 +12,7 @@ from app.core.security import create_access_token, hash_password
 from app.main import app
 from app.models.event import Event
 from app.models.user import User
+from app.schemas.event import parse_event_search_params
 
 
 @pytest.fixture()
@@ -412,3 +413,59 @@ class TestSearchEventsValidationAndAuth:
 
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "UNAUTHORIZED"
+
+    def test_search_ignores_blank_query_params_and_supports_same_day_date_range(
+        self,
+        client: TestClient,
+        admin_headers: dict[str, str],
+        user_headers: dict[str, str],
+    ) -> None:
+        """Blank search params act as unset and same-day YYYY-MM-DD range is inclusive."""
+        catalog = _seed_diverse_catalog(client, admin_headers)
+
+        blank_res = client.get(
+            "/api/events/search",
+            params={
+                "name": "",
+                "venue": "   ",
+                "category": "",
+                "minPrice": "",
+                "maxPrice": "  ",
+                "startDate": "",
+                "endDate": "",
+            },
+            headers=user_headers,
+        )
+        assert blank_res.status_code == 200
+        assert len(blank_res.json()["events"]) == 4
+
+        parsed = parse_event_search_params({"minPrice": "", "maxPrice": "  "})
+        assert parsed.minPrice is None and parsed.maxPrice is None
+
+        soon_day = (datetime.now(UTC) + timedelta(days=5)).strftime("%Y-%m-%d")
+        same_day_res = client.get(
+            "/api/events/search",
+            params={"startDate": soon_day, "endDate": soon_day},
+            headers=user_headers,
+        )
+        assert same_day_res.status_code == 200
+        assert [e["eventCode"] for e in same_day_res.json()["events"]] == [
+            catalog["soon"]["eventCode"]
+        ]
+
+
+def test_health_check_and_cors_preflight(client: TestClient) -> None:
+    """Health probe returns 200 ok and CORS allows configured frontend origins."""
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok"}
+
+    preflight = client.options(
+        "/api/events",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == "http://localhost:5173"

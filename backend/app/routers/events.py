@@ -81,7 +81,7 @@ def search_events_endpoint(
             "minPrice": minPrice,
             "maxPrice": maxPrice,
         }.items()
-        if v is not None
+        if v is not None and v.strip() != ""
     }
     params = parse_event_search_params(raw_params)
     events = search_upcoming_events(db=db, params=params)

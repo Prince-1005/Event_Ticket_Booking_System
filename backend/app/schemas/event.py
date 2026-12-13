@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.core.exceptions import AppError, strip_pydantic_prefix
+from app.core.exceptions import validation_error_to_app_error
 from app.core.validators import ensure_utc, parse_decimal_amount, parse_strict_int
 
 
@@ -131,6 +131,13 @@ class AddSeatsRequest(BaseModel):
     seats: PositiveSeats
 
 
+def _blank_str_to_none(value: object) -> object:
+    """Convert blank/whitespace strings to None for optional query filters."""
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
 def _parse_non_negative_price(value: object) -> Decimal:
     """Ensure search price bounds are finite non-negative numbers."""
     return parse_decimal_amount(value, allow_zero=True, label="Price filter")
@@ -152,6 +159,7 @@ def _parse_search_boundary(raw: str, *, end_of_day: bool) -> datetime:
 
 
 NonNegativePrice = Annotated[Decimal, BeforeValidator(_parse_non_negative_price)]
+OptionalSearchPrice = Annotated[NonNegativePrice | None, BeforeValidator(_blank_str_to_none)]
 
 
 class EventSearchParams(BaseModel):
@@ -162,8 +170,8 @@ class EventSearchParams(BaseModel):
     category: str | None = None
     startDate: str | None = None
     endDate: str | None = None
-    minPrice: NonNegativePrice | None = None
-    maxPrice: NonNegativePrice | None = None
+    minPrice: OptionalSearchPrice = None
+    maxPrice: OptionalSearchPrice = None
 
     start_dt: datetime | None = Field(default=None, exclude=True)
     end_dt: datetime | None = Field(default=None, exclude=True)
@@ -206,12 +214,7 @@ def parse_event_search_params(raw_params: dict[str, object]) -> EventSearchParam
     try:
         return EventSearchParams.model_validate(raw_params)
     except ValidationError as exc:
-        first_msg = exc.errors()[0].get("msg", "Invalid search query parameters")
-        raise AppError(
-            status_code=400,
-            code="VALIDATION_ERROR",
-            message=strip_pydantic_prefix(str(first_msg)),
-        ) from exc
+        raise validation_error_to_app_error(exc, "Invalid search query parameters") from exc
 
 
 class EventResponse(BaseModel):

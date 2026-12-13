@@ -27,3 +27,14 @@ def test_settings_exposes_normalized_sqlalchemy_url() -> None:
         settings.sqlalchemy_database_url
         == "postgresql+psycopg://neon_user:secret@ep-host.neon.tech/neondb"
     )
+
+
+def test_settings_parses_comma_separated_cors_origins() -> None:
+    """Settings.cors_origin_list trims and splits comma-separated origins."""
+    settings = Settings(
+        cors_origins="https://events-app.pages.dev, http://localhost:5173 , "
+    )
+    assert settings.cors_origin_list == [
+        "https://events-app.pages.dev",
+        "http://localhost:5173",
+    ]

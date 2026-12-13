@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
-from app.core.exceptions import AppError, InvalidTicketCountError, strip_pydantic_prefix
+from app.core.exceptions import InvalidTicketCountError, validation_error_to_app_error
 from app.core.validators import parse_decimal_amount
 from app.schemas.event import EventResponse, JsonDecimal, PositiveSeats
 
@@ -54,12 +54,7 @@ def parse_booking_request(raw_payload: object) -> BookingCreateRequest:
     try:
         return BookingCreateRequest.model_validate(raw_payload)
     except ValidationError as exc:
-        first_msg = exc.errors()[0].get("msg", "Invalid booking payment details")
-        raise AppError(
-            status_code=400,
-            code="VALIDATION_ERROR",
-            message=strip_pydantic_prefix(str(first_msg)),
-        ) from exc
+        raise validation_error_to_app_error(exc, "Invalid booking payment details") from exc
 
 
 class BookingResponse(BaseModel):

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, select, update
+from sqlalchemy import CursorResult, Select, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -137,19 +137,20 @@ def _escape_like_pattern(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _upcoming_events_stmt() -> Select[tuple[Event]]:
+    """Return base upcoming-events Select ordered soonest first."""
+    return select(Event).where(Event.date_time > utc_now())
+
+
 def list_upcoming_events(db: Session) -> list[Event]:
     """Return all upcoming events sorted ascending by start date and time."""
-    stmt = (
-        select(Event)
-        .where(Event.date_time > utc_now())
-        .order_by(Event.date_time.asc(), Event.id.asc())
-    )
+    stmt = _upcoming_events_stmt().order_by(Event.date_time.asc(), Event.id.asc())
     return list(db.scalars(stmt).all())
 
 
 def search_upcoming_events(db: Session, params: EventSearchParams) -> list[Event]:
     """Filter upcoming events by name, venue, category, date range, and price range."""
-    stmt = select(Event).where(Event.date_time > utc_now())
+    stmt = _upcoming_events_stmt()
 
     if params.name is not None:
         stmt = stmt.where(

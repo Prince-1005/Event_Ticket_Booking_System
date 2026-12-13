@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 
@@ -220,6 +221,19 @@ def strip_pydantic_prefix(msg: str) -> str:
     """Remove Pydantic's 'Value error, ' prefix for cleaner API error messages."""
     prefix = "Value error, "
     return msg[len(prefix) :] if msg.startswith(prefix) else msg
+
+
+def validation_error_to_app_error(
+    exc: ValidationError, default_msg: str = "Invalid request payload"
+) -> AppError:
+    """Convert a Pydantic ValidationError into a 400 VALIDATION_ERROR AppError."""
+    errors = exc.errors()
+    first_msg = errors[0].get("msg", default_msg) if errors else default_msg
+    return AppError(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        code="VALIDATION_ERROR",
+        message=strip_pydantic_prefix(str(first_msg)),
+    )
 
 
 def register_exception_handlers(app: FastAPI) -> None:
