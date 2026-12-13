@@ -149,6 +149,11 @@ All error responses use a consistent JSON payload:
    - "Book" action per event allowing ticket quantity selection; button **disabled** when `seatsAvailable === 0` (sold out) or `dateTime <= now` (already started).
    - "My Bookings" page displaying user bookings and a "Cancel" button shown/enabled **only** for cancellable bookings (`status === 'confirmed'` and `event.dateTime > now`).
    - Admin UI/forms for creating, updating, deleting events, and adding seats.
+8. **BR-8 — User Registration & Password Policy**:
+   - `name` must be non-empty after trimming; `email` must be a valid email address, normalized lowercase, and unique (`409 DUPLICATE_EMAIL` if already registered).
+   - `password` must be at least 8 characters and include at least 1 uppercase letter, 1 lowercase letter, 1 digit, and 1 special character (`400 VALIDATION_ERROR` otherwise).
+   - Public registration (`POST /api/auth/register`) always assigns `role = 'user'` (case-insensitive `"User"` is accepted as `"user"`, and client-supplied `"Admin"`/`"admin"` never grants admin privileges).
+   - Responses must never include `password` or `passwordHash`.
 
 ---
 
