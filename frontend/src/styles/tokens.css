@@ -1,0 +1,61 @@
+/* Centralized Brutalist Theme CSS Variables (Phase 1) */
+
+:root,
+[data-theme="paper"] {
+  --bg-primary: #f4f1ea;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #eae5da;
+  --ink: #0b0b0c;
+  --ink-muted: #45454d;
+  --border-ink: #0b0b0c;
+
+  --accent-signal: #ff3b00;
+  --accent-signal-ink: #0b0b0c;
+  --accent-alt: #0047ff;
+  --accent-alt-ink: #ffffff;
+
+  --status-warning: #ffd600;
+  --status-warning-ink: #0b0b0c;
+  --status-success: #007a33;
+  --status-success-ink: #ffffff;
+  --status-error: #d50000;
+  --status-error-ink: #ffffff;
+
+  --grid-line: rgba(11, 11, 12, 0.08);
+  --skeleton-tone: color-mix(in oklab, var(--bg-surface) 82%, var(--ink));
+  --skeleton-highlight: color-mix(in oklab, var(--bg-surface) 94%, var(--ink));
+
+  --font-display: "Bebas Neue", "Impact", "Arial Narrow", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
+
+  --shadow-sm: 3px 3px 0 var(--border-ink);
+  --shadow-md: 5px 5px 0 var(--border-ink);
+  --shadow-lg: 8px 8px 0 var(--border-ink);
+  --shadow-hover: 8px 8px 0 var(--border-ink);
+}
+
+[data-theme="void"] {
+  --bg-primary: #0b0b0c;
+  --bg-surface: #141417;
+  --bg-surface-alt: #1d1d22;
+  --ink: #f4f1ea;
+  --ink-muted: #b0b0bc;
+  --border-ink: #f4f1ea;
+
+  --accent-signal: #ff4d1a;
+  --accent-signal-ink: #0b0b0c;
+  --accent-alt: #c2ff00;
+  --accent-alt-ink: #0b0b0c;
+
+  --status-warning: #ffe600;
+  --status-warning-ink: #0b0b0c;
+  --status-success: #00d95f;
+  --status-success-ink: #0b0b0c;
+  --status-error: #ff4444;
+  --status-error-ink: #0b0b0c;
+
+  --grid-line: rgba(244, 241, 234, 0.08);
+  --skeleton-tone: color-mix(in oklab, var(--bg-surface) 84%, var(--ink));
+  --skeleton-highlight: color-mix(in oklab, var(--bg-surface) 70%, var(--ink));
+}
