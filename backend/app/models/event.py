@@ -1,18 +1,13 @@
 """SQLAlchemy ORM model for events."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import DateTime, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
-
-
-def _utc_now() -> datetime:
-    """Return current timezone-aware UTC timestamp."""
-    return datetime.now(UTC)
+from app.core.database import Base, utc_now
 
 
 class Event(Base):
@@ -35,8 +30,8 @@ class Event(Base):
     ticket_price: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     seats_available: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utc_now
+        DateTime(timezone=True), nullable=False, default=utc_now
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utc_now, onupdate=_utc_now
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
     )

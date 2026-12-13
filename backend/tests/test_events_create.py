@@ -1,14 +1,16 @@
-"""RED-phase TDD tests for Part 2 Task 1: Admin Event Creation (POST /api/events)."""
+"""TDD tests for Part 2 Task 1: Admin Event Creation (POST /api/events)."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 import app.core.database as db_module
 from app.core.security import create_access_token, hash_password
 from app.main import app
+from app.models.event import Event
 from app.models.user import User
 
 
@@ -176,6 +178,28 @@ class TestCreateEventValid:
         assert float(event["ticketPrice"]) == pytest.approx(0.01)
         assert event["seatsAvailable"] == 1
 
+    def test_admin_creates_event_with_single_element_datetimes_and_naive_iso(
+        self, client: TestClient, admin_headers: dict[str, str]
+    ) -> None:
+        """Single-item dateTimes keeps base eventCode and normalizes naive ISO timestamps."""
+        naive_future = (datetime.now(UTC) + timedelta(days=25)).strftime("%Y-%m-%dT%H:%M:%S")
+        payload = {
+            "eventCode": "SOLO-2027",
+            "name": "Solo Violin Recital",
+            "venue": "Prithvi Theatre",
+            "category": "theatre",
+            "dateTimes": [naive_future],
+            "ticketPrice": 750,
+            "seatsAvailable": 80,
+        }
+
+        response = client.post("/api/events", json=payload, headers=admin_headers)
+
+        assert response.status_code == 201
+        events = response.json()["events"]
+        assert len(events) == 1
+        assert events[0]["eventCode"] == "SOLO-2027"
+
 
 class TestCreateEventInvalidVenue:
     """Case 3: Empty, whitespace, null, or missing venue is rejected."""
@@ -191,6 +215,8 @@ class TestCreateEventInvalidVenue:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     def test_create_event_rejects_missing_venue(
         self, client: TestClient, admin_headers: dict[str, str]
@@ -203,6 +229,8 @@ class TestCreateEventInvalidVenue:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
 
 class TestCreateEventInvalidDateTime:
@@ -219,6 +247,8 @@ class TestCreateEventInvalidDateTime:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     @pytest.mark.parametrize(
         "date_fields",
@@ -246,6 +276,8 @@ class TestCreateEventInvalidDateTime:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     def test_create_event_rejects_past_date_time(
         self, client: TestClient, admin_headers: dict[str, str]
@@ -258,6 +290,8 @@ class TestCreateEventInvalidDateTime:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     def test_create_event_rejects_multidate_batch_with_any_past_date(
         self, client: TestClient, admin_headers: dict[str, str]
@@ -274,6 +308,8 @@ class TestCreateEventInvalidDateTime:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     def test_create_event_rejects_duplicate_dates_in_multidate_batch(
         self, client: TestClient, admin_headers: dict[str, str]
@@ -288,12 +324,17 @@ class TestCreateEventInvalidDateTime:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
 
 class TestCreateEventInvalidPrice:
     """Case 5: Ticket price must be strictly greater than 0."""
 
-    @pytest.mark.parametrize("bad_price", [0, 0.0, -1, -99.99, "free", None, True, False])
+    @pytest.mark.parametrize(
+        "bad_price",
+        [0, 0.0, -1, -99.99, "free", "NaN", "Infinity", None, True, False],
+    )
     def test_create_event_rejects_zero_negative_or_non_numeric_price(
         self, client: TestClient, admin_headers: dict[str, str], bad_price: object
     ) -> None:
@@ -304,6 +345,8 @@ class TestCreateEventInvalidPrice:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     def test_create_event_rejects_missing_ticket_price(
         self, client: TestClient, admin_headers: dict[str, str]
@@ -316,6 +359,8 @@ class TestCreateEventInvalidPrice:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
 
 class TestCreateEventInvalidSeats:
@@ -332,6 +377,8 @@ class TestCreateEventInvalidSeats:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     def test_create_event_rejects_missing_seats(
         self, client: TestClient, admin_headers: dict[str, str]
@@ -344,6 +391,8 @@ class TestCreateEventInvalidSeats:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
 
 class TestCreateEventInvalidMetadata:
@@ -360,6 +409,8 @@ class TestCreateEventInvalidMetadata:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     def test_create_event_rejects_missing_category(
         self, client: TestClient, admin_headers: dict[str, str]
@@ -372,6 +423,8 @@ class TestCreateEventInvalidMetadata:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
     @pytest.mark.parametrize("field", ["name", "eventCode"])
     @pytest.mark.parametrize("bad_value", ["", "   ", None])
@@ -389,6 +442,8 @@ class TestCreateEventInvalidMetadata:
 
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+        with db_module.SessionLocal() as db:
+            assert db.scalars(select(Event)).all() == []
 
 
 class TestCreateEventUniqueCode:
@@ -433,6 +488,9 @@ class TestCreateEventUniqueCode:
 
         assert res_batch.status_code == 409
         assert res_batch.json()["error"]["code"] == "DUPLICATE_EVENT_CODE"
+        with db_module.SessionLocal() as db:
+            codes = set(db.scalars(select(Event.event_code)).all())
+            assert codes == {"FEST-2027-2"}
 
 
 class TestCreateEventAuthorization:

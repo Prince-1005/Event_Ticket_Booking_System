@@ -1,16 +1,16 @@
 """Pydantic request and response schemas for event management endpoints."""
 
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Annotated
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
     PlainSerializer,
-    field_validator,
     model_validator,
 )
 
@@ -25,7 +25,7 @@ def _reject_bool_and_parse_price(value: object) -> Decimal:
         raise ValueError("Ticket price must be a valid number") from exc
     if not dec.is_finite() or dec <= 0:
         raise ValueError("Ticket price must be strictly greater than 0")
-    return dec.quantize(Decimal("0.01"))
+    return dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _reject_bool_and_parse_seats(value: object) -> int:
@@ -44,14 +44,28 @@ def _normalize_utc(dt: datetime) -> datetime:
     return dt.astimezone(UTC)
 
 
-def _strip_required_text(value: str, field_label: str) -> str:
-    """Trim whitespace and reject blank required strings."""
+def _strip_non_empty(value: str) -> str:
+    """Trim whitespace and reject blank strings."""
     trimmed = value.strip()
     if not trimmed:
-        raise ValueError(f"{field_label} must not be empty")
+        raise ValueError("Field must not be empty")
     return trimmed
 
 
+def _validate_future_dates(dates: list[datetime]) -> list[datetime]:
+    """Normalize dates to UTC and verify all are strictly future and unique."""
+    now = datetime.now(UTC)
+    normalized = [_normalize_utc(dt) for dt in dates]
+    if any(dt <= now for dt in normalized):
+        raise ValueError("All event dates and times must be in the future")
+    if len(set(normalized)) != len(normalized):
+        raise ValueError("Duplicate dates and times are not allowed")
+    return normalized
+
+
+RequiredText = Annotated[str, AfterValidator(_strip_non_empty)]
+NormalizedEventCode = Annotated[str, AfterValidator(lambda v: _strip_non_empty(v).upper())]
+NormalizedCategory = Annotated[str, AfterValidator(lambda v: _strip_non_empty(v).lower())]
 PositivePrice = Annotated[
     Decimal,
     BeforeValidator(_reject_bool_and_parse_price),
@@ -67,38 +81,14 @@ JsonDecimal = Annotated[
 class EventCreateRequest(BaseModel):
     """Payload for creating a single-date or multi-date event."""
 
-    eventCode: str
-    name: str
-    venue: str
-    category: str
+    eventCode: NormalizedEventCode
+    name: RequiredText
+    venue: RequiredText
+    category: NormalizedCategory
     dateTime: datetime | None = None
     dateTimes: list[datetime] | None = None
     ticketPrice: PositivePrice
     seatsAvailable: PositiveSeats
-
-    @field_validator("eventCode")
-    @classmethod
-    def validate_event_code(cls, value: str) -> str:
-        """Trim and normalize eventCode to uppercase."""
-        return _strip_required_text(value, "Event code").upper()
-
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, value: str) -> str:
-        """Trim and validate non-empty event name."""
-        return _strip_required_text(value, "Event name")
-
-    @field_validator("venue")
-    @classmethod
-    def validate_venue(cls, value: str) -> str:
-        """Trim and validate non-empty venue."""
-        return _strip_required_text(value, "Venue")
-
-    @field_validator("category")
-    @classmethod
-    def validate_category(cls, value: str) -> str:
-        """Trim and normalize category to lowercase."""
-        return _strip_required_text(value, "Category").lower()
 
     @model_validator(mode="after")
     def validate_dates(self) -> "EventCreateRequest":
@@ -106,26 +96,14 @@ class EventCreateRequest(BaseModel):
         if self.dateTime is not None and self.dateTimes is not None:
             raise ValueError("Provide either dateTime or dateTimes, not both")
 
-        if self.dateTime is None and (self.dateTimes is None or len(self.dateTimes) == 0):
-            raise ValueError("At least one future date and time must be selected")
-
-        now = datetime.now(UTC)
-
         if self.dateTime is not None:
-            normalized = _normalize_utc(self.dateTime)
-            if normalized <= now:
-                raise ValueError("Event date and time must be in the future")
-            self.dateTime = normalized
+            self.dateTime = _validate_future_dates([self.dateTime])[0]
             return self
 
-        assert self.dateTimes is not None
-        normalized_list = [_normalize_utc(dt) for dt in self.dateTimes]
-        if any(dt <= now for dt in normalized_list):
-            raise ValueError("All event dates and times must be in the future")
-        if len(set(normalized_list)) != len(normalized_list):
-            raise ValueError("Duplicate dates and times are not allowed")
+        if not self.dateTimes:
+            raise ValueError("At least one future date and time must be selected")
 
-        self.dateTimes = normalized_list
+        self.dateTimes = _validate_future_dates(self.dateTimes)
         return self
 
 

@@ -1,12 +1,18 @@
 """Database engine, session management, and declarative base."""
 
 from collections.abc import Generator
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
+
+
+def utc_now() -> datetime:
+    """Return current timezone-aware UTC timestamp."""
+    return datetime.now(UTC)
 
 
 class Base(DeclarativeBase):
