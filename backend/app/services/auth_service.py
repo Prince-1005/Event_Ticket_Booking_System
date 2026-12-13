@@ -4,10 +4,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import DuplicateEmailError
-from app.core.security import hash_password
+from app.core.exceptions import DuplicateEmailError, InvalidCredentialsError
+from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
-from app.schemas.auth import RegisterRequest
+from app.schemas.auth import LoginRequest, RegisterRequest
 
 
 def register_user(db: Session, payload: RegisterRequest) -> User:
@@ -37,3 +37,14 @@ def register_user(db: Session, payload: RegisterRequest) -> User:
 
     db.refresh(user)
     return user
+
+
+def authenticate_user(db: Session, payload: LoginRequest) -> tuple[User, str]:
+    """Authenticate user credentials and issue a signed JWT access token."""
+    normalized_email = str(payload.email)
+    user = db.scalar(select(User).where(User.email == normalized_email))
+    if user is None or not verify_password(payload.password, user.password_hash):
+        raise InvalidCredentialsError()
+
+    token = create_access_token(subject=user.id, role=user.role)
+    return user, token

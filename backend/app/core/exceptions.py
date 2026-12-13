@@ -37,6 +37,39 @@ class DuplicateEmailError(AppError):
         )
 
 
+class InvalidCredentialsError(AppError):
+    """Raised when login email or password does not match any account."""
+
+    def __init__(self, message: str = "Invalid email or password") -> None:
+        super().__init__(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            code="INVALID_CREDENTIALS",
+            message=message,
+        )
+
+
+class UnauthorizedError(AppError):
+    """Raised when authentication credentials are missing, malformed, or expired."""
+
+    def __init__(self, message: str = "Invalid or missing authentication credentials") -> None:
+        super().__init__(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            code="UNAUTHORIZED",
+            message=message,
+        )
+
+
+class ForbiddenError(AppError):
+    """Raised when an authenticated user lacks required permissions."""
+
+    def __init__(self, message: str = "You do not have permission to perform this action") -> None:
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="FORBIDDEN",
+            message=message,
+        )
+
+
 def build_error_payload(code: str, message: str, details: Any = None) -> dict[str, Any]:
     """Build the standardized JSON error response envelope."""
     return {

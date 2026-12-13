@@ -31,6 +31,13 @@ def validate_password_policy(password: str) -> str:
     return password
 
 
+def _normalize_email_value(value: object) -> object:
+    """Trim whitespace and normalize email string to lowercase before EmailStr validation."""
+    if isinstance(value, str):
+        return value.strip().lower()
+    return value
+
+
 class RegisterRequest(BaseModel):
     """Payload for registering a new user account."""
 
@@ -51,16 +58,35 @@ class RegisterRequest(BaseModel):
     @field_validator("email", mode="before")
     @classmethod
     def normalize_email(cls, value: object) -> object:
-        """Trim whitespace and normalize email to lowercase before format validation."""
-        if isinstance(value, str):
-            return value.strip().lower()
-        return value
+        """Normalize email before format validation."""
+        return _normalize_email_value(value)
 
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, value: str) -> str:
         """Validate password against BR-8 strength rules."""
         return validate_password_policy(value)
+
+
+class LoginRequest(BaseModel):
+    """Payload for authenticating an existing user."""
+
+    email: EmailStr
+    password: str
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: object) -> object:
+        """Normalize email before format validation."""
+        return _normalize_email_value(value)
+
+    @field_validator("password")
+    @classmethod
+    def validate_non_empty_password(cls, value: str) -> str:
+        """Ensure a non-empty password string was supplied."""
+        if not value.strip():
+            raise ValueError("Password must not be empty")
+        return value
 
 
 class UserResponse(BaseModel):
@@ -78,4 +104,11 @@ class UserResponse(BaseModel):
 class RegisterResponse(BaseModel):
     """Response payload returned on successful user registration."""
 
+    user: UserResponse
+
+
+class LoginResponse(BaseModel):
+    """Response payload returned on successful login."""
+
+    token: str
     user: UserResponse

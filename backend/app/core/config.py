@@ -19,7 +19,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Event Ticket Booking System API"
     database_url: str = "sqlite:///./event_booking.db"
-    jwt_secret_key: str = "change-me-in-production"
+    jwt_secret_key: str = "dev-only-secret-key-change-in-production-min32"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60
 
