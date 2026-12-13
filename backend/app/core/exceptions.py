@@ -81,6 +81,30 @@ class DuplicateEventCodeError(AppError):
         )
 
 
+class EventNotFoundError(AppError):
+    """Raised when the requested event ID does not exist."""
+
+    def __init__(self, message: str = "Event not found") -> None:
+        super().__init__(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="EVENT_NOT_FOUND",
+            message=message,
+        )
+
+
+class InvalidSeatCountError(AppError):
+    """Raised when add-seats receives a non-integer or < 1 seat count."""
+
+    def __init__(
+        self, message: str = "Seats must be a whole number of at least 1"
+    ) -> None:
+        super().__init__(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code="INVALID_SEAT_COUNT",
+            message=message,
+        )
+
+
 def build_error_payload(code: str, message: str, details: Any = None) -> dict[str, Any]:
     """Build the standardized JSON error response envelope."""
     return {

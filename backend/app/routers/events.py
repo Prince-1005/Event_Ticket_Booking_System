@@ -1,20 +1,29 @@
 """Events API router."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import require_admin
+from app.core.exceptions import InvalidSeatCountError
 from app.models.user import User
 from app.schemas.event import (
+    AddSeatsRequest,
     EventCreateRequest,
     EventResponse,
+    EventUpdateRequest,
     MultiEventResponse,
     SingleEventResponse,
 )
-from app.services.event_service import create_events
+from app.services.event_service import (
+    add_seats_to_event,
+    create_events,
+    delete_event,
+    update_event,
+)
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
@@ -36,3 +45,54 @@ def create_event(
             events=[EventResponse.model_validate(event) for event in events]
         )
     return SingleEventResponse(event=EventResponse.model_validate(events[0]))
+
+
+@router.put(
+    "/{event_id}",
+    response_model=SingleEventResponse,
+    status_code=status.HTTP_200_OK,
+)
+def update_event_endpoint(
+    event_id: str,
+    payload: EventUpdateRequest,
+    _admin: Annotated[User, Depends(require_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> SingleEventResponse:
+    """Update an existing event's details (Admin only)."""
+    event = update_event(db=db, event_id=event_id, payload=payload)
+    return SingleEventResponse(event=EventResponse.model_validate(event))
+
+
+@router.delete(
+    "/{event_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_event_endpoint(
+    event_id: str,
+    _admin: Annotated[User, Depends(require_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    """Delete an existing event (Admin only)."""
+    delete_event(db=db, event_id=event_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{event_id}/add-seats",
+    response_model=SingleEventResponse,
+    status_code=status.HTTP_200_OK,
+)
+def add_seats_endpoint(
+    event_id: str,
+    raw_payload: dict[str, Any],
+    _admin: Annotated[User, Depends(require_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> SingleEventResponse:
+    """Add seats to an existing event (Admin only)."""
+    try:
+        payload = AddSeatsRequest.model_validate(raw_payload)
+    except ValidationError as exc:
+        raise InvalidSeatCountError() from exc
+
+    event = add_seats_to_event(db=db, event_id=event_id, seats=payload.seats)
+    return SingleEventResponse(event=EventResponse.model_validate(event))

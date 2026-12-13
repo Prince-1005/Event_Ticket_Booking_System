@@ -28,13 +28,23 @@ def _reject_bool_and_parse_price(value: object) -> Decimal:
     return dec.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def _reject_bool_and_parse_seats(value: object) -> int:
-    """Ensure seatsAvailable is a strict whole integer >= 1."""
+def _parse_strict_int(value: object, *, minimum: int, label: str) -> int:
+    """Validate that value is a non-boolean integer meeting the minimum bound."""
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError("Seats available must be a whole integer of at least 1")
-    if value < 1:
-        raise ValueError("Seats available must be strictly greater than 0")
+        raise ValueError(f"{label} must be a whole integer of at least {minimum}")
+    if value < minimum:
+        raise ValueError(f"{label} must be at least {minimum}")
     return value
+
+
+def _reject_bool_and_parse_seats(value: object) -> int:
+    """Ensure seatsAvailable on creation / add-seats is a strict whole integer >= 1."""
+    return _parse_strict_int(value, minimum=1, label="Seats")
+
+
+def _reject_bool_and_parse_non_negative_seats(value: object) -> int:
+    """Ensure seatsAvailable on update is a strict whole integer >= 0."""
+    return _parse_strict_int(value, minimum=0, label="Seats available")
 
 
 def _normalize_utc(dt: datetime) -> datetime:
@@ -72,6 +82,7 @@ PositivePrice = Annotated[
     PlainSerializer(float, return_type=float, when_used="json"),
 ]
 PositiveSeats = Annotated[int, BeforeValidator(_reject_bool_and_parse_seats)]
+NonNegativeSeats = Annotated[int, BeforeValidator(_reject_bool_and_parse_non_negative_seats)]
 JsonDecimal = Annotated[
     Decimal,
     PlainSerializer(float, return_type=float, when_used="json"),
@@ -107,6 +118,39 @@ class EventCreateRequest(BaseModel):
         return self
 
 
+class EventUpdateRequest(BaseModel):
+    """Payload for partially or fully updating an existing event."""
+
+    eventCode: NormalizedEventCode | None = None
+    name: RequiredText | None = None
+    venue: RequiredText | None = None
+    category: NormalizedCategory | None = None
+    dateTime: datetime | None = None
+    ticketPrice: PositivePrice | None = None
+    seatsAvailable: NonNegativeSeats | None = None
+
+    @model_validator(mode="after")
+    def validate_non_empty_and_non_null_updates(self) -> "EventUpdateRequest":
+        """Ensure at least one field is provided and explicitly passed fields are non-null."""
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided to update")
+
+        for field_name in self.model_fields_set:
+            if getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} must not be null")
+
+        if self.dateTime is not None:
+            self.dateTime = _validate_future_dates([self.dateTime])[0]
+
+        return self
+
+
+class AddSeatsRequest(BaseModel):
+    """Payload for adding seats to an existing event."""
+
+    seats: PositiveSeats
+
+
 class EventResponse(BaseModel):
     """Public event representation."""
 
@@ -125,7 +169,7 @@ class EventResponse(BaseModel):
 
 
 class SingleEventResponse(BaseModel):
-    """Response wrapper when creating a single event."""
+    """Response wrapper when creating or updating a single event."""
 
     event: EventResponse
 
