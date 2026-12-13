@@ -82,7 +82,7 @@ def list_user_bookings(db: Session, *, user_id: str) -> list[Booking]:
         select(Booking)
         .options(joinedload(Booking.event))
         .where(Booking.user_id == user_id)
-        .order_by(Booking.booked_at.desc())
+        .order_by(Booking.booked_at.desc(), Booking.id.desc())
     )
     return list(db.scalars(stmt).unique().all())
 

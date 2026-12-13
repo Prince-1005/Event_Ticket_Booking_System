@@ -38,4 +38,4 @@ class Booking(Base):
         DateTime(timezone=True), nullable=True, default=None
     )
 
-    event: Mapped["Event"] = relationship("Event")
+    event: Mapped["Event"] = relationship("Event", back_populates="bookings")

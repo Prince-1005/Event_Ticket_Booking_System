@@ -1,7 +1,8 @@
-"""RED-phase TDD tests for Part 3 Task 2: My Bookings & Booking Cancellation."""
+"""TDD tests for Part 3 Task 2: My Bookings & Booking Cancellation."""
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +10,7 @@ from sqlalchemy import select
 
 import app.core.database as db_module
 import app.services.booking_service as booking_service
+from app.core.exceptions import BookingAlreadyCancelledError
 from app.core.security import create_access_token, hash_password
 from app.main import app
 from app.models.booking import Booking
@@ -162,6 +164,37 @@ class TestGetMyBookings:
 
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "UNAUTHORIZED"
+
+    def test_get_my_bookings_shows_both_confirmed_and_cancelled_and_handles_deleted_event(
+        self,
+        client: TestClient,
+        admin_headers: dict[str, str],
+        user_context: tuple[str, dict[str, str]],
+    ) -> None:
+        """Confirmed/cancelled statuses persist accurately; deleted event cascades cleanly."""
+        _, user_headers = user_context
+        e1 = _create_event(client, admin_headers, event_code="EVT-MIX-1", seats_available=10)
+        e2 = _create_event(client, admin_headers, event_code="EVT-MIX-2", seats_available=10)
+
+        b1 = _book_tickets(client, user_headers, e1["id"], tickets=2)
+        b2 = _book_tickets(client, user_headers, e2["id"], tickets=1)
+        cancel_res = client.post(f"/api/bookings/{b1['id']}/cancel", headers=user_headers)
+        assert cancel_res.status_code == 200
+
+        res = client.get("/api/bookings/me", headers=user_headers)
+        assert res.status_code == 200
+        status_map = {item["id"]: item for item in res.json()["bookings"]}
+        assert status_map[b1["id"]]["status"] == "cancelled"
+        assert status_map[b1["id"]]["cancelledAt"] is not None
+        assert status_map[b2["id"]]["status"] == "confirmed"
+        assert status_map[b2["id"]]["cancelledAt"] is None
+
+        # Deleting event e2 cascades cleanly without leaving orphaned bookings
+        del_res = client.delete(f"/api/events/{e2['id']}", headers=admin_headers)
+        assert del_res.status_code == 204
+        after_del = client.get("/api/bookings/me", headers=user_headers)
+        assert after_del.status_code == 200
+        assert [item["id"] for item in after_del.json()["bookings"]] == [b1["id"]]
 
 
 class TestCancelBookingValid:
@@ -437,3 +470,24 @@ class TestCancelBookingRulesAndAuth:
 
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "UNAUTHORIZED"
+
+    def test_cancel_booking_concurrent_race_guard_raises_already_cancelled(
+        self,
+        client: TestClient,
+        admin_headers: dict[str, str],
+        user_context: tuple[str, dict[str, str]],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Concurrent double-cancel losing update raises BookingAlreadyCancelledError."""
+        user_id, user_headers = user_context
+        event = _create_event(client, admin_headers, event_code="EVT-RACE-CAN", seats_available=10)
+        booking = _book_tickets(client, user_headers, event["id"], tickets=2)
+
+        with db_module.SessionLocal() as db:
+            monkeypatch.setattr(
+                db, "execute", lambda *_args, **_kwargs: SimpleNamespace(rowcount=0)
+            )
+            with pytest.raises(BookingAlreadyCancelledError):
+                booking_service.cancel_booking(
+                    db, user_id=user_id, booking_id=booking["id"]
+                )
