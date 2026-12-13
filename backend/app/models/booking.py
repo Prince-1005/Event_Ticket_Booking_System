@@ -3,11 +3,15 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, utc_now
+
+if TYPE_CHECKING:
+    from app.models.event import Event
 
 
 class Booking(Base):
@@ -33,3 +37,5 @@ class Booking(Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
+
+    event: Mapped["Event"] = relationship("Event")

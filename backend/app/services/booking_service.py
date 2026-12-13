@@ -1,13 +1,17 @@
-"""Business logic for ticket booking and seat reservation."""
+"""Business logic for ticket booking, listing, and cancellation."""
 
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, cast
 
 from sqlalchemy import CursorResult, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import utc_now
 from app.core.exceptions import (
+    BookingAlreadyCancelledError,
+    BookingNotFoundError,
+    BookingOwnershipError,
+    EventAlreadyStartedError,
     EventNotFoundError,
     InsufficientSeatsError,
     PastEventNotBookableError,
@@ -67,6 +71,57 @@ def book_tickets(
         status="confirmed",
     )
     db.add(booking)
+    db.commit()
+    db.refresh(booking)
+    return booking
+
+
+def list_user_bookings(db: Session, *, user_id: str) -> list[Booking]:
+    """Return all bookings belonging to user_id, newest first, with event details."""
+    stmt = (
+        select(Booking)
+        .options(joinedload(Booking.event))
+        .where(Booking.user_id == user_id)
+        .order_by(Booking.booked_at.desc())
+    )
+    return list(db.scalars(stmt).unique().all())
+
+
+def cancel_booking(db: Session, *, user_id: str, booking_id: str) -> Booking:
+    """Cancel an active booking before event start and atomically restore seats."""
+    booking = db.scalar(
+        select(Booking).options(joinedload(Booking.event)).where(Booking.id == booking_id)
+    )
+    if booking is None:
+        raise BookingNotFoundError()
+
+    if booking.user_id != user_id:
+        raise BookingOwnershipError()
+
+    if booking.status == "cancelled":
+        raise BookingAlreadyCancelledError()
+
+    now = utc_now()
+    if ensure_utc(booking.event.date_time) <= now:
+        raise EventAlreadyStartedError()
+
+    cancel_result = cast(
+        CursorResult[Any],
+        db.execute(
+            update(Booking)
+            .where(Booking.id == booking_id, Booking.status == "confirmed")
+            .values(status="cancelled", cancelled_at=now)
+        ),
+    )
+    if cancel_result.rowcount == 0:
+        db.rollback()
+        raise BookingAlreadyCancelledError()
+
+    db.execute(
+        update(Event)
+        .where(Event.id == booking.event_id)
+        .values(seats_available=Event.seats_available + booking.tickets, updated_at=now)
+    )
     db.commit()
     db.refresh(booking)
     return booking

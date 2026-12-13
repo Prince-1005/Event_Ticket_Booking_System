@@ -8,7 +8,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationEr
 
 from app.core.exceptions import AppError, InvalidTicketCountError, strip_pydantic_prefix
 from app.core.validators import parse_decimal_amount
-from app.schemas.event import JsonDecimal, PositiveSeats
+from app.schemas.event import EventResponse, JsonDecimal, PositiveSeats
 
 
 def _parse_strict_bool(value: object) -> bool:
@@ -81,3 +81,15 @@ class BookingEnvelopeResponse(BaseModel):
     """Response wrapper for a single booking."""
 
     booking: BookingResponse
+
+
+class BookingWithEventResponse(BookingResponse):
+    """Booking representation enriched with its associated event details."""
+
+    event: EventResponse
+
+
+class MyBookingsResponse(BaseModel):
+    """Response wrapper for the logged-in user's booking history."""
+
+    bookings: list[BookingWithEventResponse]

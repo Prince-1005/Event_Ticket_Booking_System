@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.database import init_db
 from app.core.exceptions import register_exception_handlers
 from app.routers.auth import router as auth_router
+from app.routers.bookings import router as bookings_router
 from app.routers.events import router as events_router
 
 
@@ -26,6 +27,7 @@ def create_app() -> FastAPI:
     register_exception_handlers(application)
     application.include_router(auth_router)
     application.include_router(events_router)
+    application.include_router(bookings_router)
     return application
 
 

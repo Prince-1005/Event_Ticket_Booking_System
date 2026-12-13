@@ -157,6 +157,54 @@ class PastEventNotBookableError(AppError):
         )
 
 
+class BookingNotFoundError(AppError):
+    """Raised when the requested booking ID does not exist."""
+
+    def __init__(self, message: str = "Booking not found") -> None:
+        super().__init__(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="BOOKING_NOT_FOUND",
+            message=message,
+        )
+
+
+class BookingOwnershipError(AppError):
+    """Raised when a user tries to access or cancel another user's booking."""
+
+    def __init__(
+        self, message: str = "Only the user who made this booking can cancel it"
+    ) -> None:
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="BOOKING_OWNERSHIP_REQUIRED",
+            message=message,
+        )
+
+
+class BookingAlreadyCancelledError(AppError):
+    """Raised when attempting to cancel a booking that was already cancelled."""
+
+    def __init__(self, message: str = "Booking has already been cancelled") -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="BOOKING_ALREADY_CANCELLED",
+            message=message,
+        )
+
+
+class EventAlreadyStartedError(AppError):
+    """Raised when cancelling a booking after the event start time has passed."""
+
+    def __init__(
+        self, message: str = "Cannot cancel booking because the event has already started"
+    ) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            code="EVENT_ALREADY_STARTED",
+            message=message,
+        )
+
+
 def build_error_payload(code: str, message: str, details: Any = None) -> dict[str, Any]:
     """Build the standardized JSON error response envelope."""
     return {
